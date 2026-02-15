@@ -11,7 +11,7 @@ Self-service guide for rotating every credential the system uses. Follow the per
 | `ANTHROPIC_KEY` | console.anthropic.com | `/opt/openclaw/.openclaw/.env` | Yes (`systemctl restart openclaw`) |
 | `SLACK_APP_TOKEN` | api.slack.com/apps | `/opt/openclaw/.openclaw/.env` | Yes (`systemctl restart openclaw`) |
 | `SLACK_BOT_TOKEN` | api.slack.com/apps | `/opt/openclaw/.openclaw/.env` | Yes (`systemctl restart openclaw`) |
-| `GITHUB_TOKEN` | github.com/settings/tokens | `/opt/openclaw/.openclaw/.env` + `gh` auth + dcf-vault remote | Yes (`systemctl restart openclaw`) + `gh auth login` |
+| `GITHUB_TOKEN` | github.com/settings/tokens | `/opt/openclaw/.openclaw/.env` + `gh` auth + git credential store | Yes (`systemctl restart openclaw`) + `gh auth login` |
 | `OPENAI_API_KEY` | platform.openai.com/api-keys | `/opt/openclaw/.openclaw/.env` | Yes (`systemctl restart openclaw`) |
 | `AWS_ACCESS_KEY_ID` | AWS IAM console | `/opt/openclaw/.aws/credentials` + `/opt/openclaw/.openclaw/.env` | No (read per-call) |
 | `AWS_SECRET_ACCESS_KEY` | AWS IAM console | `/opt/openclaw/.aws/credentials` + `/opt/openclaw/.openclaw/.env` | No (read per-call) |
@@ -106,7 +106,7 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 1. **Generate new token:** Go to https://github.com/settings/tokens (or Fine-grained tokens). Create a new token with the same scopes as the old one (typically `repo`, `read:org`).
 
-2. **Update on server — four places:**
+2. **Update on server — four places (env, gh CLI, credential store, verify):**
    ```bash
    ssh root@<SERVER_IP>
    su - openclaw
@@ -120,10 +120,11 @@ Self-service guide for rotating every credential the system uses. Follow the per
    echo 'ghp_NEW...' | gh auth login --with-token
    gh auth status  # confirm
 
-   # (c) Update dcf-vault git remote (token is embedded in the clone URL)
-   cd /opt/openclaw/knowledge/dcf-vault
-   git remote set-url origin https://ghp_NEW...@github.com/symbiorgco/dcf-setup.git
-   git fetch  # confirm it works
+   # (c) Update git credential store
+   nano /opt/openclaw/.git-credentials
+   # Change: https://ghp_OLD...@github.com
+   # To:     https://ghp_NEW...@github.com
+   git -C /opt/openclaw/knowledge/dcf-vault fetch  # confirm it works
 
    # (d) Update gh CLI config (should already be handled by step b, but verify)
    cat ~/.config/gh/hosts.yml
@@ -339,7 +340,7 @@ If you suspect all credentials are compromised, work through this checklist in o
 
 - [ ] **Anthropic key:** Generate new key, update server `.env`, restart service, delete old key.
 - [ ] **OpenAI key:** Generate new key, update server `.env`, restart service, delete old key.
-- [ ] **GitHub token:** Generate new token, update server `.env`, re-auth `gh`, update dcf-vault remote, restart service, delete old token.
+- [ ] **GitHub token:** Generate new token, update server `.env`, re-auth `gh`, update credential store, restart service, delete old token.
 - [ ] **Slack tokens:** Generate new App + Bot tokens, update server `.env`, restart service, delete old tokens.
 - [ ] **AWS credentials:** Generate new access key, update server `.aws/credentials` + `.env`, deactivate old key.
 
@@ -370,7 +371,7 @@ If you suspect all credentials are compromised, work through this checklist in o
 | `/opt/openclaw/.openclaw/.env` | `ANTHROPIC_API_KEY`, `SLACK_APP_TOKEN`, `SLACK_BOT_TOKEN`, `GITHUB_TOKEN`, `OPENAI_API_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | `openclaw:openclaw` | `0600` |
 | `/opt/openclaw/.aws/credentials` | `aws_access_key_id`, `aws_secret_access_key`, `region` | `openclaw:openclaw` | `0600` |
 | `/opt/openclaw/.config/gh/hosts.yml` | GitHub CLI auth (oauth_token) | `openclaw:openclaw` | `0600` |
-| `/opt/openclaw/knowledge/dcf-vault/.git/config` | GitHub token embedded in remote URL | `openclaw:openclaw` | — |
+| `/opt/openclaw/.git-credentials` | GitHub token for git operations (credential store) | `openclaw:openclaw` | `0600` |
 
 ### On your local machine
 
@@ -381,9 +382,11 @@ If you suspect all credentials are compromised, work through this checklist in o
 
 ### Easy to miss
 
-- **dcf-vault git remote:** The GitHub token is embedded in the clone URL at `/opt/openclaw/knowledge/dcf-vault/.git/config`. If you rotate the GitHub token but forget this, `git pull` and `git push` in dcf-vault will break. Fix with:
+- **git credential store:** The GitHub token is in `/opt/openclaw/.git-credentials`. If you rotate the GitHub token but forget this, `git pull` and `git push` will break. Fix by updating that file:
   ```bash
-  su - openclaw -c "cd /opt/openclaw/knowledge/dcf-vault && git remote set-url origin https://NEW_TOKEN@github.com/symbiorgco/dcf-setup.git"
+  su - openclaw -c "nano /opt/openclaw/.git-credentials"
+  # Change: https://ghp_OLD...@github.com
+  # To:     https://ghp_NEW...@github.com
   ```
 
 - **`gh` CLI auth:** Stored in `/opt/openclaw/.config/gh/hosts.yml`. Re-run `echo 'NEW_TOKEN' | gh auth login --with-token` as the `openclaw` user.
