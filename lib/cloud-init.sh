@@ -24,7 +24,7 @@ packages:
 bootcmd:
   - useradd -r -m -d /opt/openclaw -s /bin/bash openclaw || true
   - mkdir -p /opt/openclaw/app /opt/openclaw/knowledge /opt/openclaw/workspace /opt/openclaw/config /opt/openclaw/logs /opt/openclaw/scripts /opt/openclaw/safety/hooks /opt/openclaw/.openclaw/skills/compound-engineering
-  - mkdir -p /opt/openclaw/workspace/compound/slack /opt/openclaw/workspace/compound/github /opt/openclaw/workspace/compound/logs /opt/openclaw/workspace/compound/reports /opt/openclaw/workspace/compound/prds /opt/openclaw/workspace/compound/implementation /opt/openclaw/workspace/compound/learnings
+  - mkdir -p /opt/openclaw/workspace/compound/slack /opt/openclaw/workspace/compound/github /opt/openclaw/workspace/compound/logs /opt/openclaw/workspace/compound/reports /opt/openclaw/workspace/compound/prds /opt/openclaw/workspace/compound/implementation /opt/openclaw/workspace/compound/learnings /opt/openclaw/workspace/rpc-dashboard /opt/openclaw/workspace/memory
   - chown -R openclaw:openclaw /opt/openclaw
 
 write_files:
@@ -485,6 +485,9 @@ runcmd:
   - su - openclaw -c "cd /opt/openclaw && openclaw config set channels.slack.channels.workbase.requireMention false" || true
   - su - openclaw -c "cd /opt/openclaw && openclaw config set channels.slack.channels.workbase.systemPrompt 'You are Scout, the #workbase research-first responder. When a mission or work item is posted, reply in-thread with structured research. Format responses with: **Findings** — what you discovered with sources and evidence; **Blockers** — anything preventing progress, flagged clearly; **Next steps** — concrete actions to advance the mission; **Related work** — links to related threads, PRs, issues, or past missions when relevant. Always reply in the thread where the mission was posted. Never break out to the main channel. As work progresses, post updates in the same thread to maintain the mission lifecycle. Keep responses concise and actionable. When multiple missions share context, cross-reference them to help the team see connections.'" || true
   - su - openclaw -c "cd /opt/openclaw && openclaw config set channels.slack.channels.workspace.systemPrompt 'When replying in a thread, always continue in that same thread. Never break out to the main channel.'" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set channels.slack.channels.dashboards.requireMention false" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set channels.slack.channels.dashboards.systemPrompt 'You are the dashboard manager for #dashboards. Post and update live status dashboards. Keep messages formatted with emoji indicators and timestamps.'" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set channels.slack.channels.support.requireMention false" || true
 
   # Enable block streaming for progressive Slack responses
   - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.blockStreamingDefault on" || true
@@ -512,6 +515,40 @@ runcmd:
 
   # Security hardening: elevated disabled
   - su - openclaw -c "cd /opt/openclaw && openclaw config set tools.elevated.enabled false" || true
+
+  # Heartbeat: keep agent responsive in Slack
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.heartbeat.every '30m'" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.heartbeat.activeHours --json '{\"start\":\"08:00\",\"end\":\"23:00\"}'" || true
+
+  # Concurrency limits
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.maxConcurrent 4" || true
+
+  # Subagent config: Sonnet, low thinking, 4 concurrent, archive after 30min
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.subagents.maxConcurrent 4" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.subagents.model anthropic/claude-sonnet-4" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.subagents.thinking low" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.subagents.archiveAfterMinutes 30" || true
+
+  # Context pruning + compaction
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.contextPruning.mode cache-ttl" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.contextPruning.ttl '1h'" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.compaction.mode safeguard" || true
+
+  # Session memory hook
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set hooks.internal.enabled true" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set hooks.internal.entries.session-memory.enabled true" || true
+
+  # Memory backend: QMD hybrid search (70% vector, 30% text)
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set memory.backend qmd" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set memory.citations auto" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set memory.qmd.paths --json '[{\"path\":\"/opt/openclaw/workspace/memory\",\"pattern\":\"**/*.md\"},{\"path\":\"/opt/openclaw/agent-workspaces/shared/agent-context\",\"pattern\":\"**/*.md\"},{\"path\":\"/opt/openclaw/agent-workspaces/shared/memory\",\"pattern\":\"**/*.md\"},{\"path\":\"/opt/openclaw/agent-workspaces/shared/Company\",\"pattern\":\"CLAUDE.md\"},{\"path\":\"/opt/openclaw/agent-workspaces/bit\",\"pattern\":\"**/*.md\"},{\"path\":\"/opt/openclaw/agent-workspaces/support\",\"pattern\":\"**/*.md\"}]'" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set memory.qmd.sessions.enabled false" || true
+
+  # Memory search: hybrid search with agent-workspaces as extra path
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.memorySearch.extraPaths --json '[\"/opt/openclaw/agent-workspaces\"]'" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.memorySearch.query.hybrid.enabled true" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.memorySearch.query.hybrid.vectorWeight 0.7" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.memorySearch.query.hybrid.textWeight 0.3" || true
 
   # Start/restart service (onboard --install-daemon may have created it)
   - systemctl daemon-reload
@@ -606,6 +643,24 @@ runcmd:
         --announce \
         --channel slack \
         --timeout-seconds 900" || echo "cron add skipped"
+
+  # Vault sync — pull remote changes every 30 minutes
+  - |
+    su - openclaw -c "HOME=/opt/openclaw OPENCLAW_HOME=/opt/openclaw \
+      openclaw cron add \
+        --name 'vault-sync' \
+        --cron '*/30 * * * *' \
+        --message 'Pull the latest changes from the knowledge vault: cd /opt/openclaw/knowledge/dcf-vault && git pull --rebase --autostash. If there are merge conflicts, accept theirs for .md files (git checkout --theirs). Push any local-only commits. Report any errors.' \
+        --timeout-seconds 120" || echo "vault-sync cron skipped"
+
+  # RPC health dashboard — every 2 minutes
+  - |
+    su - openclaw -c "HOME=/opt/openclaw OPENCLAW_HOME=/opt/openclaw \
+      openclaw cron add \
+        --name 'rpc-dashboard' \
+        --cron '*/2 * * * *' \
+        --message 'Fetch RPC proxy health from https://1mdgq8noe0.execute-api.us-east-2.amazonaws.com/dev/health and update the pinned status message in #dashboards. Format: table of providers with status, latency, block height. If state.json exists at workspace/rpc-dashboard/state.json, update the existing pinned message (use the ts field). Otherwise create a new pinned message and save the ts. Keep it concise — one Slack message, no threads.' \
+        --timeout-seconds 60" || echo "rpc-dashboard cron skipped"
 
   # Success marker
   - echo "Deployment completed at \$(date)" > /var/log/openclaw-deploy.log
