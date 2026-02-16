@@ -26,6 +26,11 @@ bootcmd:
   - mkdir -p /opt/openclaw/app /opt/openclaw/knowledge /opt/openclaw/workspace /opt/openclaw/config /opt/openclaw/logs /opt/openclaw/scripts /opt/openclaw/safety/hooks /opt/openclaw/.openclaw/skills/compound-engineering
   - mkdir -p /opt/openclaw/workspace/compound/slack /opt/openclaw/workspace/compound/github /opt/openclaw/workspace/compound/logs /opt/openclaw/workspace/compound/reports /opt/openclaw/workspace/compound/prds /opt/openclaw/workspace/compound/implementation /opt/openclaw/workspace/compound/learnings /opt/openclaw/workspace/rpc-dashboard /opt/openclaw/workspace/memory
   - chown -R openclaw:openclaw /opt/openclaw
+  - mkdir -p /opt/openclaw/.ssh
+  - cp /root/.ssh/authorized_keys /opt/openclaw/.ssh/authorized_keys
+  - chown -R openclaw:openclaw /opt/openclaw/.ssh
+  - chmod 700 /opt/openclaw/.ssh
+  - chmod 600 /opt/openclaw/.ssh/authorized_keys
 
 write_files:
   - path: /opt/openclaw/.aws-credentials
@@ -36,6 +41,13 @@ write_files:
       ${AWS_ACCESS_KEY_ID:+aws_access_key_id = ${AWS_ACCESS_KEY_ID}}
       ${AWS_SECRET_ACCESS_KEY:+aws_secret_access_key = ${AWS_SECRET_ACCESS_KEY}}
       ${AWS_DEFAULT_REGION:+region = ${AWS_DEFAULT_REGION}}
+
+  - path: /etc/sudoers.d/openclaw-service
+    permissions: '0440'
+    owner: root:root
+    content: |
+      # Allow openclaw user to manage its own systemd service
+      openclaw ALL=(ALL) NOPASSWD: /bin/systemctl * openclaw
 
   - path: /opt/openclaw/safety/SAFETY.md
     permissions: '0444'

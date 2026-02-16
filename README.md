@@ -159,22 +159,24 @@ Custom workflows: `/opt/openclaw/antfarm-data/workflows/`
 
 ## Troubleshooting
 
+> **SSH Access:** Connect as `openclaw` user (via Tailscale or direct SSH). Use `sudo` for system commands. See [TROUBLESHOOTING.md](./TROUBLESHOOTING.md) for detailed guide.
+
 ### Check service status
 ```bash
-tailscale ssh my-agent
-systemctl status openclaw
-journalctl -u openclaw -n 50
+ssh openclaw@my-agent  # or: tailscale ssh my-agent
+sudo systemctl status openclaw
+sudo journalctl -u openclaw -n 50
 ```
 
 ### Test Slack connection
 ```bash
-journalctl -u openclaw -n 100 | grep -i slack
+sudo journalctl -u openclaw -n 100 | grep -i slack
 # Should see: "Slack platform enabled", "Connected to workspace"
 ```
 
 ### Manual restart
 ```bash
-systemctl restart openclaw
+sudo systemctl restart openclaw
 ```
 
 ### View Antfarm state
@@ -191,14 +193,14 @@ cat /var/log/openclaw-deploy.log
 
 ### Verify AWS CLI configuration
 ```bash
-tailscale ssh my-agent
+ssh openclaw@my-agent  # or: tailscale ssh my-agent
 aws --version
 aws s3 ls  # Test access
 ```
 
 ### Verify GitHub CLI configuration
 ```bash
-tailscale ssh my-agent
+ssh openclaw@my-agent  # or: tailscale ssh my-agent
 gh --version
 gh auth status
 gh repo list  # Test access

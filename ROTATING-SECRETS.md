@@ -31,8 +31,7 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 2. **Update on server:**
    ```bash
-   ssh root@<SERVER_IP>
-   su - openclaw
+   ssh openclaw@<SERVER_IP>
    # Edit the .env file — replace the ANTHROPIC_API_KEY line
    nano /opt/openclaw/.openclaw/.env
    # Change: ANTHROPIC_API_KEY=sk-ant-OLD...
@@ -41,9 +40,8 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 3. **Restart the service:**
    ```bash
-   exit  # back to root
-   systemctl restart openclaw
-   systemctl status openclaw  # confirm it's running
+   sudo systemctl restart openclaw
+   sudo systemctl status openclaw  # confirm it's running
    ```
 
 4. **Verify:** Check the journal for successful startup (no auth errors):
@@ -70,8 +68,7 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 2. **Update on server:**
    ```bash
-   ssh root@<SERVER_IP>
-   su - openclaw
+   ssh openclaw@<SERVER_IP>
    nano /opt/openclaw/.openclaw/.env
    # Replace both lines:
    #   SLACK_APP_TOKEN=xapp-NEW...
@@ -80,8 +77,7 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 3. **Restart the service:**
    ```bash
-   exit  # back to root
-   systemctl restart openclaw
+   sudo systemctl restart openclaw
    ```
 
 4. **Verify:** Watch the journal for a successful Slack socket connection:
@@ -108,8 +104,7 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 2. **Update on server — four places (env, gh CLI, credential store, verify):**
    ```bash
-   ssh root@<SERVER_IP>
-   su - openclaw
+   ssh openclaw@<SERVER_IP>
 
    # (a) Update .env
    nano /opt/openclaw/.openclaw/.env
@@ -132,14 +127,13 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 3. **Restart the service:**
    ```bash
-   exit  # back to root
-   systemctl restart openclaw
+   sudo systemctl restart openclaw
    ```
 
 4. **Verify:**
    ```bash
-   su - openclaw -c "gh auth status"
-   su - openclaw -c "cd /opt/openclaw/knowledge/dcf-vault && git pull"
+   gh auth status
+   cd /opt/openclaw/knowledge/dcf-vault && git pull
    ```
 
 5. **Revoke old token:** Go to https://github.com/settings/tokens and delete the old token.
@@ -159,8 +153,7 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 2. **Update on server:**
    ```bash
-   ssh root@<SERVER_IP>
-   su - openclaw
+   ssh openclaw@<SERVER_IP>
    nano /opt/openclaw/.openclaw/.env
    # Change: OPENAI_API_KEY=sk-OLD...
    # To:     OPENAI_API_KEY=sk-NEW...
@@ -168,8 +161,7 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 3. **Restart the service:**
    ```bash
-   exit  # back to root
-   systemctl restart openclaw
+   sudo systemctl restart openclaw
    ```
 
 4. **Verify:** Check the journal for no OpenAI auth errors:
@@ -194,8 +186,7 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 2. **Update on server — two files:**
    ```bash
-   ssh root@<SERVER_IP>
-   su - openclaw
+   ssh openclaw@<SERVER_IP>
 
    # (a) Update AWS credentials file
    nano /opt/openclaw/.aws/credentials
@@ -213,13 +204,12 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 3. **Restart:** Not needed — AWS CLI reads credentials per-call. But if you want OpenClaw processes to pick up the .env changes immediately:
    ```bash
-   exit  # back to root
-   systemctl restart openclaw  # optional, for .env changes
+   sudo systemctl restart openclaw  # optional, for .env changes
    ```
 
 4. **Verify:**
    ```bash
-   su - openclaw -c "aws sts get-caller-identity"
+   aws sts get-caller-identity
    ```
 
 5. **Deactivate old key:** Go to AWS IAM Console > Users > your user > Security credentials. Deactivate (then delete) the old access key.
@@ -271,8 +261,8 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 4. **If a server loses Tailscale auth** (rare — e.g., key expired on a pre-auth node):
    ```bash
-   ssh root@<SERVER_IP>  # use public IP since Tailscale is down
-   tailscale up --authkey=tskey-auth-NEW...
+   ssh openclaw@<SERVER_IP>  # use public IP since Tailscale is down
+   sudo tailscale up --authkey=tskey-auth-NEW...
    ```
 
 5. **Revoke old key:** Go to https://login.tailscale.com/admin/settings/keys and delete the old key. This does NOT disconnect servers already using it.
@@ -353,12 +343,18 @@ If you suspect all credentials are compromised, work through this checklist in o
 
 ### Phase 4: Verify
 
-- [ ] `systemctl status openclaw` — service running
-- [ ] `journalctl -u openclaw --since "5 min ago"` — no auth errors
-- [ ] `su - openclaw -c "gh auth status"` — GitHub connected
-- [ ] `su - openclaw -c "aws sts get-caller-identity"` — AWS connected
-- [ ] `su - openclaw -c "cd /opt/openclaw/knowledge/dcf-vault && git pull"` — dcf-vault accessible
-- [ ] `curl -s http://localhost:18789/health` — gateway responds (from server)
+```bash
+# SSH as openclaw user
+ssh openclaw@<SERVER_IP>
+
+# Verify all services
+sudo systemctl status openclaw  # service running
+sudo journalctl -u openclaw --since "5 min ago"  # no auth errors
+gh auth status  # GitHub connected
+aws sts get-caller-identity  # AWS connected
+cd /opt/openclaw/knowledge/dcf-vault && git pull  # dcf-vault accessible
+curl -s http://localhost:18789/health  # gateway responds
+```
 
 ---
 
@@ -384,12 +380,13 @@ If you suspect all credentials are compromised, work through this checklist in o
 
 - **git credential store:** The GitHub token is in `/opt/openclaw/.git-credentials`. If you rotate the GitHub token but forget this, `git pull` and `git push` will break. Fix by updating that file:
   ```bash
-  su - openclaw -c "nano /opt/openclaw/.git-credentials"
+  ssh openclaw@<SERVER_IP>
+  nano /opt/openclaw/.git-credentials
   # Change: https://ghp_OLD...@github.com
   # To:     https://ghp_NEW...@github.com
   ```
 
-- **`gh` CLI auth:** Stored in `/opt/openclaw/.config/gh/hosts.yml`. Re-run `echo 'NEW_TOKEN' | gh auth login --with-token` as the `openclaw` user.
+- **`gh` CLI auth:** Stored in `/opt/openclaw/.config/gh/hosts.yml`. Re-run `echo 'NEW_TOKEN' | gh auth login --with-token` as the `openclaw` user (after SSHing as openclaw).
 
 ---
 
