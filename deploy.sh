@@ -65,6 +65,13 @@ else
   log "GitHub CLI not configured (optional)"
 fi
 
+# Get optional K-LLM credentials (Minimax, Kimi)
+MINIMAX_API_KEY="${MINIMAX_API_KEY:-}"
+KIMI_API_KEY="${KIMI_API_KEY:-}"
+
+# Get optional Discord credentials
+DISCORD_BOT_TOKEN="${DISCORD_BOT_TOKEN:-}"
+
 # Banner
 echo ""
 echo "╔═══════════════════════════════════════════════════════╗"
@@ -87,6 +94,8 @@ export TAILSCALE_KEY ANTHROPIC_KEY \
        AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION AWS_ENABLED \
        GITHUB_TOKEN GITHUB_ENABLED \
        OPENAI_API_KEY OPENAI_ENABLED \
+       MINIMAX_API_KEY KIMI_API_KEY \
+       DISCORD_BOT_TOKEN \
        INSTANCE_NAME
 CLOUD_INIT=$(generate_cloud_init)
 
@@ -132,11 +141,20 @@ if [[ "$SLACK_ENABLED" == "true" ]]; then
 fi
 echo ""
 echo "Compound Engineering:"
-echo "  ssh root@$SERVER_IP \"su - openclaw -c 'openclaw cron list'\""
-echo "  ssh root@$SERVER_IP \"su - openclaw -c 'openclaw cron run compound-review'\""
+echo "  ssh openclaw@$INSTANCE_NAME 'openclaw cron list'"
+echo "  ssh openclaw@$INSTANCE_NAME 'openclaw cron run compound-engineering'"
 echo ""
 echo "Diagnostics:"
-echo "  ssh root@$SERVER_IP 'systemctl status openclaw'"
-echo "  ssh root@$SERVER_IP 'journalctl -u openclaw -f'"
-echo "  ssh root@$SERVER_IP 'node --version'  # Should be v22.x"
+echo "  ssh openclaw@$INSTANCE_NAME 'sudo systemctl status openclaw'"
+echo "  ssh openclaw@$INSTANCE_NAME 'sudo journalctl -u openclaw -f'"
+echo "  ssh openclaw@$INSTANCE_NAME 'node --version'"
 echo ""
+
+# Post-deploy verification
+echo "Running post-deploy checks..."
+sleep 5
+if ssh -o StrictHostKeyChecking=no -i ~/.ssh/hetzner "openclaw@$SERVER_IP" "whoami" 2>/dev/null | grep -q openclaw; then
+  echo "  [OK] openclaw user SSH access"
+else
+  echo "  [WAIT] openclaw user SSH not yet available (cloud-init may still be running)"
+fi

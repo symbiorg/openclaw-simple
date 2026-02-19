@@ -47,7 +47,16 @@ write_files:
     owner: root:root
     content: |
       # Allow openclaw user to manage its own systemd service
-      openclaw ALL=(ALL) NOPASSWD: /bin/systemctl * openclaw
+      openclaw ALL=(ALL) NOPASSWD: /bin/systemctl * openclaw, /bin/journalctl -u openclaw *, /usr/bin/tailscale *
+
+  - path: /etc/ssh/sshd_config.d/99-openclaw-hardening.conf
+    permissions: '0644'
+    owner: root:root
+    content: |
+      PermitRootLogin prohibit-password
+      PasswordAuthentication no
+      ClientAliveInterval 300
+      ClientAliveCountMax 2
 
   - path: /opt/openclaw/safety/SAFETY.md
     permissions: '0444'
@@ -122,7 +131,7 @@ write_files:
       2. chattr -i /opt/openclaw/safety/SAFETY.md
       3. Edit the file
       4. chattr +i /opt/openclaw/safety/SAFETY.md
-      5. If the file is also in dcf-vault, repeat for that copy
+      5. If the file is also in agent-workspaces/shared, repeat for that copy
 
       ## Hook Chaining
       The safety pre-commit hook runs first, then chains to:
@@ -136,9 +145,9 @@ write_files:
     content: |
       # TOOLS.md - What You Have Access To
 
-      ## DCF Knowledge Vault
+      ## Agent Workspaces (Knowledge Vault)
 
-      Company knowledge base at \`/opt/openclaw/knowledge/dcf-vault/\`.
+      Company knowledge base at \`/opt/openclaw/knowledge/agent-workspaces/shared/\`.
       Read \`CLAUDE.md\` there for the full manifest. Key areas:
       - \`Company/\` — Brand, operations, team, rewards, links
       - \`Codebase/\` — Technical systems, smart contracts, reference
@@ -154,7 +163,7 @@ write_files:
 
       ### Sync
       - Repo: \`symbiorgco/agent-workspaces\` (GitHub, cloned with token)
-      - Pull: automatic | Push: \`cd /opt/openclaw/knowledge/dcf-vault && git add -A && git commit -m "Agent: <desc>" && git push\`
+      - Pull: automatic | Push: \`cd /opt/openclaw/knowledge/agent-workspaces && git add -A && git commit -m "Agent: <desc>" && git push\`
 
       ## GitHub CLI (\`gh\`)
 
@@ -216,10 +225,52 @@ write_files:
       \`\`\`
 
       ### How to use
-      - **Primary:** Read \`dcf-vault/agent-context/compound-learnings.md\` (auto-loaded in context)
+      - **Primary:** Read \`agent-workspaces/shared/agent-context/compound-learnings.md\` (auto-loaded in context)
       - **Archive:** Check \`workspace/compound/learnings/YYYY-MM-DD.md\` for full daily reports
       - **Full log:** Check \`workspace/compound/learnings/LEARNINGS.md\` for the raw rolling log
       - Trigger manually: \`openclaw cron run <id>\`
+
+  - path: /opt/openclaw/workspace/HARNESS.md
+    permissions: '0644'
+    owner: openclaw:openclaw
+    content: |
+      # Harness Engineering — Architectural Invariants
+
+      ## Context Budget
+      - Load agent-workspaces/shared/CLAUDE.md first (master manifest)
+      - Load compound-learnings.md second (accumulated knowledge)
+      - Load TOOLS.md third (available capabilities)
+      - Remaining context for task-specific files
+
+      ## Backpressure Rules
+      - Max 4 concurrent agent sessions (configured in openclaw)
+      - Max 4 concurrent subagents per session
+      - Context pruning: cache-ttl mode, 1h TTL
+      - Subagent archive after 30 minutes
+
+      ## Verification Gates
+      - Every code change: branch + test + PR (never push to main)
+      - Every agent output: self-check before declaring done
+      - Antfarm workflows: verifier agent validates before promotion
+
+      ## Model Routing
+      - Claude Opus 4.6 — primary (planning, complex reasoning)
+      - Claude Sonnet 4 — subagents (fast tasks)
+      - Claude Haiku 3 — first fallback
+      - MiniMax M2.1 — second fallback (if Anthropic down)
+      - Kimi K2.5 — third fallback
+      - Failover is sequential, not parallel
+
+      ## Code Factory Rules
+      - Agents may autonomously write code in workspace/
+      - All code repos: branch + PR (enforced by safety hooks)
+      - Risk assessment: safety/ = BLOCKED, config = REVIEW
+
+      ## Agent Handoff Pattern
+      - Prefer single-threaded execution with good context
+      - Use subagents for parallel investigation only
+      - Main agent synthesizes subagent results
+      - Full context at handoffs (never summarize)
 
   - path: /opt/openclaw/.openclaw/skills/compound-engineering/SKILL.md
     permissions: '0644'
@@ -244,7 +295,7 @@ write_files:
       | Cron job history | \`openclaw cron list --json\` | Run results — success/failure, errors, duration trends |
       | Git activity (PRs) | \`gh pr list --state all --limit 20 --json title,state,createdAt,mergedAt,url\` | PRs created/merged/closed in last 24h |
       | Git activity (Issues) | \`gh issue list --state all --limit 20 --json title,state,createdAt,url\` | Issues opened/closed |
-      | Git commits | \`git -C /opt/openclaw/knowledge/dcf-vault log --since="24 hours ago" --oneline\` | Recent commits to knowledge vault |
+      | Git commits | \`git -C /opt/openclaw/knowledge/agent-workspaces log --since="24 hours ago" --oneline\` | Recent commits to knowledge vault |
       | Antfarm | \`antfarm status 2>/dev/null\` | Workflow runs, agent results (if antfarm ran anything) |
       | Workspace changes | \`find workspace/ -name "*.md" -mtime -1\` | Files modified today |
       | Agent memory | Read \`workspace/memory/\$(date +%Y-%m-%d).md\` if it exists | Today's memory log |
@@ -304,7 +355,7 @@ write_files:
 
       1. Read \`workspace/compound/learnings/LEARNINGS.md\` (the file you just updated).
       2. Write its full contents to
-         \`/opt/openclaw/knowledge/dcf-vault/agent-context/compound-learnings.md\`,
+         \`/opt/openclaw/knowledge/agent-workspaces/shared/agent-context/compound-learnings.md\`,
          replacing whatever was there before. Prefix the file with:
          \`\`\`
          # Compound Engineering — Rolling Learnings
@@ -315,14 +366,14 @@ write_files:
 
       ### CLAUDE.md updates
       If new navigation or lookup info was discovered (file paths, sheet IDs,
-      quick references), update the dcf-vault \`CLAUDE.md\` at
-      \`/opt/openclaw/knowledge/dcf-vault/CLAUDE.md\`.
+      quick references), update the agent-workspaces \`CLAUDE.md\` at
+      \`/opt/openclaw/knowledge/agent-workspaces/shared/CLAUDE.md\`.
       **NEVER modify safety rules or Core Guardrails sections.**
 
       ### Commit & push
       Stage all changed files in **both** repos and push:
       1. \`cd /opt/openclaw/workspace && git add -A && git commit -m "compound: nightly report YYYY-MM-DD" && git push\`
-      2. \`cd /opt/openclaw/knowledge/dcf-vault && git add -A && git commit -m "compound: update learnings YYYY-MM-DD" && git push\`
+      2. \`cd /opt/openclaw/knowledge/agent-workspaces && git add -A && git commit -m "compound: update learnings YYYY-MM-DD" && git push\`
 
       ---
 
@@ -435,7 +486,7 @@ runcmd:
       echo "GitHub CLI installed and authenticated" >> /var/log/openclaw-deploy.log
     fi
 
-  # Clone agent-workspaces + symlink dcf-vault (private repo)
+  # Clone agent-workspaces (private repo)
   - |
     if [ -n "${GITHUB_TOKEN}" ]; then
       echo "https://${GITHUB_TOKEN}@github.com" > /opt/openclaw/.git-credentials
@@ -443,7 +494,6 @@ runcmd:
       chmod 600 /opt/openclaw/.git-credentials
       su - openclaw -c "git config --global credential.helper 'store --file=/opt/openclaw/.git-credentials'"
       su - openclaw -c "cd /opt/openclaw/knowledge && git clone https://github.com/symbiorgco/agent-workspaces.git agent-workspaces"
-      su - openclaw -c "ln -s /opt/openclaw/knowledge/agent-workspaces/shared /opt/openclaw/knowledge/dcf-vault"
     fi
 
   # Install Antfarm
@@ -465,6 +515,9 @@ runcmd:
     ${OPENAI_API_KEY:+OPENAI_API_KEY=${OPENAI_API_KEY}}
     ${AWS_ACCESS_KEY_ID:+AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}}
     ${AWS_SECRET_ACCESS_KEY:+AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}}
+    ${MINIMAX_API_KEY:+MINIMAX_API_KEY=${MINIMAX_API_KEY}}
+    ${KIMI_API_KEY:+KIMI_API_KEY=${KIMI_API_KEY}}
+    ${DISCORD_BOT_TOKEN:+DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN}}
     ENVEOF
     chown openclaw:openclaw /opt/openclaw/.openclaw/.env
     chmod 600 /opt/openclaw/.openclaw/.env
@@ -506,23 +559,70 @@ runcmd:
   - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.blockStreamingBreak text_end" || true
   - su - openclaw -c "cd /opt/openclaw && openclaw config set channels.slack.blockStreaming true" || true
 
-  # Model routing: Opus default, Haiku fallback
+  # Model routing: Opus default, sequential fallback chain
+  # Keys verified: /concepts/model-providers, agents.defaults.model.fallbacks
   - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.model.primary anthropic/claude-opus-4-6" || true
-  - su - openclaw -c "cd /opt/openclaw && openclaw models fallbacks add anthropic/claude-haiku-3" || true
-  - |
-    for agent in feature-dev/planner bug-fix/investigator security-audit/scanner security-audit/prioritizer; do
-      idx=\$(su - openclaw -c "cd /opt/openclaw && openclaw config get agents.list" 2>/dev/null | python3 -c "import sys,json; data=json.load(sys.stdin); print(next(i for i,a in enumerate(data) if a['id']=='$agent'))" 2>/dev/null) || continue
-      su - openclaw -c "cd /opt/openclaw && openclaw config set agents.list[\$idx].model.primary anthropic/claude-opus-4-6" || true
-    done
 
-  # Optional: Codex for coding agents (activates when OPENAI_API_KEY is set)
+  # Fallback chain: Haiku → optional K-LLM providers (sequential failover)
   - |
+    FALLBACKS='["anthropic/claude-haiku-3"]'
     if [[ -n "${OPENAI_API_KEY}" ]]; then
-      su - openclaw -c "cd /opt/openclaw && openclaw models fallbacks add openai/gpt-5.3-codex" || true
-      for agent in feature-dev/developer feature-dev/setup bug-fix/fixer bug-fix/setup security-audit/fixer security-audit/setup; do
-        idx=\$(su - openclaw -c "cd /opt/openclaw && openclaw config get agents.list" 2>/dev/null | python3 -c "import sys,json; data=json.load(sys.stdin); print(next(i for i,a in enumerate(data) if a['id']=='$agent'))" 2>/dev/null) || continue
-        su - openclaw -c "cd /opt/openclaw && openclaw config set agents.list[\$idx].model.primary openai/gpt-5.3-codex" || true
-      done
+      FALLBACKS='["anthropic/claude-haiku-3","openai/gpt-5.3-codex"]'
+    fi
+    if [[ -n "${MINIMAX_API_KEY}" ]]; then
+      FALLBACKS=\$(echo "\$FALLBACKS" | sed 's/]$/,"minimax\/MiniMax-M2.1"]/')
+    fi
+    if [[ -n "${KIMI_API_KEY}" ]]; then
+      FALLBACKS=\$(echo "\$FALLBACKS" | sed 's/]$/,"moonshot\/kimi-k2.5"]/')
+    fi
+    su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.model.fallbacks --json '\$FALLBACKS'" || true
+
+  # K-LLM providers via models.providers (verified: /concepts/model-providers)
+  # Moonshot example directly from docs: baseUrl, apiKey, api: "openai-completions"
+  - |
+    if [[ -n "${MINIMAX_API_KEY}" ]]; then
+      su - openclaw -c "cd /opt/openclaw && openclaw config set models.providers.minimax --json '{\"baseUrl\":\"https://api.minimax.io/v1\",\"apiKey\":\"\${MINIMAX_API_KEY}\",\"api\":\"openai-completions\",\"models\":[{\"id\":\"MiniMax-M2.1\"}]}'" || true
+    fi
+    if [[ -n "${KIMI_API_KEY}" ]]; then
+      su - openclaw -c "cd /opt/openclaw && openclaw config set models.providers.moonshot --json '{\"baseUrl\":\"https://api.moonshot.ai/v1\",\"apiKey\":\"\${KIMI_API_KEY}\",\"api\":\"openai-completions\",\"models\":[{\"id\":\"kimi-k2.5\"}]}'" || true
+    fi
+
+  # Discord integration — ALL keys verified: docs.openclaw.ai/channels/discord
+  - |
+    if [[ -n "${DISCORD_BOT_TOKEN}" ]]; then
+      su - openclaw -c "cd /opt/openclaw && openclaw config set channels.discord.enabled true --json" || true
+      su - openclaw -c "cd /opt/openclaw && openclaw config set channels.discord.token '\"${DISCORD_BOT_TOKEN}\"' --json" || true
+      su - openclaw -c "cd /opt/openclaw && openclaw config set channels.discord.groupPolicy '\"allowlist\"' --json" || true
+      su - openclaw -c "cd /opt/openclaw && openclaw config set channels.discord.guilds --json '{\"923082086372483183\":{\"requireMention\":false}}'" || true
+    fi
+
+  # Support agent — dual-surface (Discord tickets + Slack #support)
+  # CLI 'openclaw agents add' verified: docs.openclaw.ai/concepts/multi-agent
+  # Config keys: agents.list[], bindings[] — all verified
+  - |
+    if [[ -n "${DISCORD_BOT_TOKEN}" ]]; then
+      # Register support agent (documented CLI)
+      su - openclaw -c "cd /opt/openclaw && openclaw agents add support" || true
+
+      # Configure support agent via jq merge (preserves existing agents.list entries)
+      OC_JSON="/opt/openclaw/.openclaw/openclaw.json"
+      SUPPORT_AGENT='{"id":"support","name":"Support","model":"anthropic/claude-sonnet-4-5","workspace":"/opt/openclaw/knowledge/agent-workspaces/support","tools":{"deny":["exec","edit","browser","canvas","nodes","cron","gateway"]},"groupChat":{"requireMention":false}}'
+
+      su - openclaw -c "jq --argjson agent '\$SUPPORT_AGENT' '
+        if .agents.list then
+          .agents.list = [(.agents.list[] | select(.id != \"support\"))] + [\\\$agent]
+        else
+          .agents.list = [\\\$agent]
+        end
+      ' \$OC_JSON > \$OC_JSON.tmp && mv \$OC_JSON.tmp \$OC_JSON" || true
+
+      # Add bindings (merge, preserves existing)
+      su - openclaw -c "jq '
+        .bindings = ((.bindings // []) | [.[] | select(.agentId != \"support\")]) + [
+          {\"agentId\":\"support\",\"match\":{\"channel\":\"discord\",\"guildId\":\"923082086372483183\"}},
+          {\"agentId\":\"support\",\"match\":{\"channel\":\"slack\",\"peer\":{\"kind\":\"group\",\"id\":\"C0ADSA6JPE3\"}}}
+        ]
+      ' \$OC_JSON > \$OC_JSON.tmp && mv \$OC_JSON.tmp \$OC_JSON" || true
     fi
 
   # Security hardening: elevated disabled
@@ -553,11 +653,11 @@ runcmd:
   # Memory backend: QMD hybrid search (70% vector, 30% text)
   - su - openclaw -c "cd /opt/openclaw && openclaw config set memory.backend qmd" || true
   - su - openclaw -c "cd /opt/openclaw && openclaw config set memory.citations auto" || true
-  - su - openclaw -c "cd /opt/openclaw && openclaw config set memory.qmd.paths --json '[{\"path\":\"/opt/openclaw/workspace/memory\",\"pattern\":\"**/*.md\"},{\"path\":\"/opt/openclaw/agent-workspaces/shared/agent-context\",\"pattern\":\"**/*.md\"},{\"path\":\"/opt/openclaw/agent-workspaces/shared/memory\",\"pattern\":\"**/*.md\"},{\"path\":\"/opt/openclaw/agent-workspaces/shared/Company\",\"pattern\":\"CLAUDE.md\"},{\"path\":\"/opt/openclaw/agent-workspaces/bit\",\"pattern\":\"**/*.md\"},{\"path\":\"/opt/openclaw/agent-workspaces/support\",\"pattern\":\"**/*.md\"}]'" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set memory.qmd.paths --json '[{\"path\":\"/opt/openclaw/workspace/memory\",\"pattern\":\"**/*.md\"},{\"path\":\"/opt/openclaw/knowledge/agent-workspaces/shared/agent-context\",\"pattern\":\"**/*.md\"},{\"path\":\"/opt/openclaw/knowledge/agent-workspaces/shared/memory\",\"pattern\":\"**/*.md\"},{\"path\":\"/opt/openclaw/knowledge/agent-workspaces/shared/Company\",\"pattern\":\"CLAUDE.md\"},{\"path\":\"/opt/openclaw/knowledge/agent-workspaces/bit\",\"pattern\":\"**/*.md\"},{\"path\":\"/opt/openclaw/knowledge/agent-workspaces/support\",\"pattern\":\"**/*.md\"}]'" || true
   - su - openclaw -c "cd /opt/openclaw && openclaw config set memory.qmd.sessions.enabled false" || true
 
   # Memory search: hybrid search with agent-workspaces as extra path
-  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.memorySearch.extraPaths --json '[\"/opt/openclaw/agent-workspaces\"]'" || true
+  - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.memorySearch.extraPaths --json '[\"/opt/openclaw/knowledge/agent-workspaces\"]'" || true
   - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.memorySearch.query.hybrid.enabled true" || true
   - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.memorySearch.query.hybrid.vectorWeight 0.7" || true
   - su - openclaw -c "cd /opt/openclaw && openclaw config set agents.defaults.memorySearch.query.hybrid.textWeight 0.3" || true
@@ -583,16 +683,16 @@ runcmd:
 
   # Safety hardening — make safety files immutable to agents
   - |
-    # Copy SAFETY.md into dcf-vault for agent context loading
-    cp /opt/openclaw/safety/SAFETY.md /opt/openclaw/knowledge/dcf-vault/SAFETY.md
-    chown root:root /opt/openclaw/knowledge/dcf-vault/SAFETY.md
-    chmod 0444 /opt/openclaw/knowledge/dcf-vault/SAFETY.md
+    # Copy SAFETY.md into agent-workspaces for agent context loading
+    cp /opt/openclaw/safety/SAFETY.md /opt/openclaw/knowledge/agent-workspaces/shared/SAFETY.md
+    chown root:root /opt/openclaw/knowledge/agent-workspaces/shared/SAFETY.md
+    chmod 0444 /opt/openclaw/knowledge/agent-workspaces/shared/SAFETY.md
 
     # Set immutable flags on safety files
     chattr +i /opt/openclaw/safety/SAFETY.md
     chattr +i /opt/openclaw/safety/SAFETY-HOOKS.md
     chattr +i /opt/openclaw/safety/hooks/pre-commit
-    chattr +i /opt/openclaw/knowledge/dcf-vault/SAFETY.md
+    chattr +i /opt/openclaw/knowledge/agent-workspaces/shared/SAFETY.md
 
     # Set core.hooksPath in SYSTEM-LEVEL git config (not user .gitconfig)
     git config --system core.hooksPath /opt/openclaw/safety/hooks
@@ -604,29 +704,29 @@ runcmd:
     chown root:openclaw /opt/openclaw/safety/audit.log
     chmod 0664 /opt/openclaw/safety/audit.log
 
-    # Add SAFETY.md to dcf-vault .gitignore
-    echo "SAFETY.md" >> /opt/openclaw/knowledge/dcf-vault/.gitignore
+    # Add SAFETY.md to agent-workspaces .gitignore
+    echo "SAFETY.md" >> /opt/openclaw/knowledge/agent-workspaces/.gitignore
 
     # Ensure learnings directories exist
     mkdir -p /opt/openclaw/workspace/compound/learnings
     touch /opt/openclaw/workspace/compound/learnings/LEARNINGS.md
     chown -R openclaw:openclaw /opt/openclaw/workspace/compound/learnings
 
-  # Seed compound-learnings.md placeholder in dcf-vault
+  # Seed compound-learnings.md placeholder in agent-workspaces
   - |
-    mkdir -p /opt/openclaw/knowledge/dcf-vault/agent-context
-    cat > /opt/openclaw/knowledge/dcf-vault/agent-context/compound-learnings.md <<'SEEDEOF'
+    mkdir -p /opt/openclaw/knowledge/agent-workspaces/shared/agent-context
+    cat > /opt/openclaw/knowledge/agent-workspaces/shared/agent-context/compound-learnings.md <<'SEEDEOF'
     # Compound Engineering — Rolling Learnings
     *Auto-generated by compound-engineering nightly. Do not edit manually.*
     *Source: workspace/compound/learnings/LEARNINGS.md*
 
     No learnings yet — the first nightly compound-engineering run will populate this file.
     SEEDEOF
-    chown openclaw:openclaw /opt/openclaw/knowledge/dcf-vault/agent-context/compound-learnings.md
+    chown openclaw:openclaw /opt/openclaw/knowledge/agent-workspaces/shared/agent-context/compound-learnings.md
 
-  # Inject "Compound Engineering Context" section into dcf-vault CLAUDE.md
+  # Inject "Compound Engineering Context" section into agent-workspaces CLAUDE.md
   - |
-    DCF_CLAUDE="/opt/openclaw/knowledge/dcf-vault/CLAUDE.md"
+    DCF_CLAUDE="/opt/openclaw/knowledge/agent-workspaces/shared/CLAUDE.md"
     if [ -f "\$DCF_CLAUDE" ] && ! grep -q "Compound Engineering Context" "\$DCF_CLAUDE"; then
       cat >> "\$DCF_CLAUDE" <<'CLEOF'
 
@@ -662,7 +762,7 @@ runcmd:
       openclaw cron add \
         --name 'vault-sync' \
         --cron '*/30 * * * *' \
-        --message 'Pull the latest changes from the knowledge vault: cd /opt/openclaw/knowledge/dcf-vault && git pull --rebase --autostash. If there are merge conflicts, accept theirs for .md files (git checkout --theirs). Push any local-only commits. Report any errors.' \
+        --message 'Pull the latest changes from the knowledge vault: cd /opt/openclaw/knowledge/agent-workspaces && git pull --rebase --autostash. If there are merge conflicts, accept theirs for .md files (git checkout --theirs). Push any local-only commits. Report any errors.' \
         --timeout-seconds 120" || echo "vault-sync cron skipped"
 
   # RPC health dashboard — every 2 minutes
@@ -673,6 +773,10 @@ runcmd:
         --cron '*/2 * * * *' \
         --message 'Fetch RPC proxy health from https://1mdgq8noe0.execute-api.us-east-2.amazonaws.com/dev/health and update the pinned status message in #dashboards. Format: table of providers with status, latency, block height. If state.json exists at workspace/rpc-dashboard/state.json, update the existing pinned message (use the ts field). Otherwise create a new pinned message and save the ts. Keep it concise — one Slack message, no threads.' \
         --timeout-seconds 60" || echo "rpc-dashboard cron skipped"
+
+  # Final ownership sweep — ensure everything under /opt/openclaw is owned by openclaw
+  # (except safety files which are intentionally root-owned)
+  - find /opt/openclaw -not -path '*/safety/*' -not -name '.gitconfig' -user root -exec chown openclaw:openclaw {} \; 2>/dev/null || true
 
   # Success marker
   - echo "Deployment completed at \$(date)" > /var/log/openclaw-deploy.log

@@ -6,7 +6,7 @@ Deploy a complete AI agent platform with multi-agent workflows to Hetzner in one
 
 - **OpenClaw.ai** - AI agent runtime with messaging integrations
 - **Antfarm** - Multi-agent workflow orchestration
-- **DCF Vault** - Company context and knowledge
+- **Agent Workspaces** - Company context and knowledge
 - **Tailscale VPN** - Secure private network access
 - **Optional Slack** - Team collaboration in #workbase and #dashboards
 - **Optional AWS CLI** - AWS debugging and monitoring
@@ -70,7 +70,7 @@ antfarm workflow status <run-id>
 ┌─────────────────────────────────────────┐
 │      OpenClaw Gateway (port 18789)      │
 │   - Message routing                     │
-│   - Context loading (dcf-vault)         │
+│   - Context loading (agent-workspaces)   │
 │   - Platform integrations               │
 └──────────────┬──────────────────────────┘
                │ Parse intent & trigger
@@ -95,7 +95,7 @@ antfarm workflow status <run-id>
 /opt/openclaw/
 ├── app/              # OpenClaw Node.js application
 ├── knowledge/
-│   └── dcf-vault/    # Company context (git clone)
+│   └── agent-workspaces/  # Company context (git clone)
 ├── workspace/        # Agent scratch space
 ├── config/
 │   ├── .env          # API keys and tokens
@@ -134,7 +134,7 @@ All configuration in `/opt/openclaw/config/`:
     }
   },
   "context": {
-    "paths": ["/opt/openclaw/knowledge/dcf-vault"]
+    "paths": ["/opt/openclaw/knowledge/agent-workspaces/shared"]
   }
 }
 ```
@@ -187,7 +187,7 @@ sqlite3 /opt/openclaw/antfarm-data/antfarm.db "SELECT * FROM runs LIMIT 5"
 
 ### Verify context loading
 ```bash
-ls -la /opt/openclaw/knowledge/dcf-vault/
+ls -la /opt/openclaw/knowledge/agent-workspaces/shared/
 cat /var/log/openclaw-deploy.log
 ```
 
@@ -275,7 +275,7 @@ htop
 2. **Generates** optimized cloud-init configuration
 3. **Creates** Hetzner CX23 server (Ubuntu 24.04)
 4. **Installs** Tailscale, Node.js, security tools
-5. **Clones** OpenClaw app and dcf-vault context
+5. **Clones** OpenClaw app and agent-workspaces context
 6. **Initializes** Antfarm workflow engine
 7. **Configures** systemd service with resource limits
 8. **Starts** OpenClaw agent automatically
@@ -321,7 +321,7 @@ OpenClaw provides the platform layer (message routing, context loading, integrat
 **Example workflow execution:**
 
 1. User sends message in Slack: `@OpenClaw Agent run feature-dev "Add login page"`
-2. OpenClaw receives message and loads context from dcf-vault
+2. OpenClaw receives message and loads context from agent-workspaces
 3. OpenClaw triggers Antfarm: `antfarm workflow run feature-dev "Add login page"`
 4. Antfarm orchestrates multiple agents (planner → developer → tester → reviewer)
 5. Each agent step posts updates back to Slack thread via OpenClaw
