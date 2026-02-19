@@ -1,5 +1,5 @@
 [submodule "context/dcf-vault"]
-	path = context/dcf-vault
+	path = context/agent-workspaces
 	url = https://github.com/symbiorgco/agent-workspaces.git
 	branch = master
 [submodule "context/antfarm"]

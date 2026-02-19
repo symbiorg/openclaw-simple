@@ -98,7 +98,7 @@ Self-service guide for rotating every credential the system uses. Follow the per
 
 ### GitHub Token
 
-**What it does:** Authenticates `gh` CLI, git clone/push for private repos (including `dcf-vault`), and is passed to the OpenClaw process.
+**What it does:** Authenticates `gh` CLI, git clone/push for private repos (including `agent-workspaces`), and is passed to the OpenClaw process.
 
 1. **Generate new token:** Go to https://github.com/settings/tokens (or Fine-grained tokens). Create a new token with the same scopes as the old one (typically `repo`, `read:org`).
 
@@ -119,7 +119,7 @@ Self-service guide for rotating every credential the system uses. Follow the per
    nano /opt/openclaw/.git-credentials
    # Change: https://ghp_OLD...@github.com
    # To:     https://ghp_NEW...@github.com
-   git -C /opt/openclaw/knowledge/dcf-vault fetch  # confirm it works
+   git -C /opt/openclaw/knowledge/agent-workspaces fetch  # confirm it works
 
    # (d) Update gh CLI config (should already be handled by step b, but verify)
    cat ~/.config/gh/hosts.yml
@@ -133,7 +133,7 @@ Self-service guide for rotating every credential the system uses. Follow the per
 4. **Verify:**
    ```bash
    gh auth status
-   cd /opt/openclaw/knowledge/dcf-vault && git pull
+   cd /opt/openclaw/knowledge/agent-workspaces && git pull
    ```
 
 5. **Revoke old token:** Go to https://github.com/settings/tokens and delete the old token.
@@ -352,7 +352,7 @@ sudo systemctl status openclaw  # service running
 sudo journalctl -u openclaw --since "5 min ago"  # no auth errors
 gh auth status  # GitHub connected
 aws sts get-caller-identity  # AWS connected
-cd /opt/openclaw/knowledge/dcf-vault && git pull  # dcf-vault accessible
+cd /opt/openclaw/knowledge/agent-workspaces && git pull  # agent-workspaces accessible
 curl -s http://localhost:18789/health  # gateway responds
 ```
 
